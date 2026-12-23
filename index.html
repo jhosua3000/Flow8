@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mi mesa FLOW 8</title>
+<meta name="claude:search" content="Boceto interactivo de una mesa de mezclas FLOW 8 con tiras de colores, faders, vúmetros simulados, ecualizador, monitores y efectos. Es una demostración sin conexión con el aparato, pensada para pantalla horizontal.">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;--bg:#07090d;--panel:#171c24;--ink:#fff;--amber:#ffb51f;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:600 13px system-ui,sans-serif;display:flex;flex-direction:column}
+nav{display:flex;gap:5px;padding:6px;overflow-x:auto;flex:none}
+button,select{font:inherit;border:1px solid #ffffff26;border-radius:6px;background:var(--panel);color:var(--ink);padding:8px 10px}
+nav button,nav select{color:var(--amber);white-space:nowrap}
+nav [aria-pressed="true"]{background:var(--amber);color:#111}
+#desk{flex:1;display:grid;grid-template-columns:repeat(8,minmax(74px,1fr));gap:4px;padding:0 6px;overflow:auto}
+.s{display:flex;flex-direction:column;gap:5px;padding:5px;border-radius:8px;min-height:450px;background:color-mix(in srgb,var(--c) 38%,#10131a);border:1px solid var(--c)}
+.name{width:100%;border:0;border-radius:5px;background:var(--c);color:#08090b;text-align:center;font:800 14px system-ui;padding:7px 2px}
+.s button{padding:7px 0;width:100%}
+.s .v{visibility:hidden}
+.s .solo[aria-pressed="true"]{background:var(--amber);color:#111}
+.s .mute[aria-pressed="true"],.s .p48[aria-pressed="true"]{background:#ff1744}
+.s .eq{background:#2ee65c;color:#06210d}
+label{font-size:11px;text-align:center}
+.g{width:100%;accent-color:var(--amber)}
+.fw{flex:1;min-height:170px;display:flex;justify-content:center;gap:5px}
+.f{writing-mode:vertical-lr;direction:rtl;appearance:none;width:44px;height:100%;margin:0;background:linear-gradient(#000,#000) center/5px 100% no-repeat;touch-action:none}
+.f::-webkit-slider-thumb{appearance:none;width:40px;height:30px;border-radius:5px;border:1px solid #7a5524;background:linear-gradient(#ffe6bd 45%,#5a3515 46% 54%,#eec48a 55%);box-shadow:0 4px 8px #000a}
+.m{width:7px;background:#000;display:flex;align-items:flex-end}
+.m i{width:100%;height:0;background:linear-gradient(#ff1744,#ffe600 20%,#27e04b 45%);background-size:100% 300px;background-position:bottom;transition:height .15s}
+output{text-align:center;font-variant-numeric:tabular-nums}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--amber);border-radius:12px;width:min(92vw,420px)}
+dialog label{display:grid;grid-template-columns:80px 1fr;align-items:center;margin:8px 0;font-size:13px}
+dialog input{accent-color:#2ee65c;width:100%}
+footer{font-size:11px;padding:4px 8px;color:#aeb7c4;flex:none}
+</style>
+</head>
+<body>
+<nav id="nav"><button id="bt">Conectar Bluetooth</button><select id="snap" aria-label="Snapshots"><option value="">Snapshots</option></select></nav>
+<div id="desk"></div>
+<footer id="log" aria-live="polite">Sin conexión. Solo Mute y Solo envían órdenes; los vúmetros son simulados.</footer>
+<dialog id="dlg"></dialog>
+<script>
+const $=(s,e=document)=>e.querySelector(s);
+const log=t=>$('#log').textContent='Demo, no se envía. MIDI: '+t;
+const cc=(ch,n,v)=>log(`canal ${ch}, CC ${n}, valor ${v}`);
+const L=[['Main',7,8],['Mon 1',14,9],['Mon 2',15,10],['FX 1',16,11],['FX 2',17,12]];
+const N=['Canal 1','Canal 2','Canal 3','Canal 4','5/6','7/8','BT/USB','Master'];
+const C=['#ffd21f','#1e90ff','#ff3b3b','#c63bff','#2fe04f','#12d6c5','#ff7ab8','#ff9d1f'];
+const val=L.map(()=>Array(8).fill(99)),par={};
+let layer=0,names=[];try{names=JSON.parse(localStorage.getItem('n'))||[]}catch(e){}
+const db=v=>v==0?'Off':((v-1)*80/126-70).toFixed(1)+' dB';
+const toggle=(b,f)=>b.onclick=()=>{const on=b.getAttribute('aria-pressed')!='true';b.setAttribute('aria-pressed',on);f(on?127:0)};
+const strips=N.map((n,i)=>{
+  const s=document.createElement('div'),ch=i+1,m=i==7;
+  s.className='s';s.style.setProperty('--c',C[i]);
+  s.innerHTML=`<input class="name" maxlength="9" aria-label="Nombre">
+  <label class="${i>5?'v':''}">Ganancia<input class="g" type="range" max="127" value="32"></label>
+  <button class="p48 ${i>1?'v':''}" aria-pressed="false">48 V</button>
+  <button class="eq">${m?'EQ 9':'EQ'}</button>
+  <button class="solo ${m?'v':''}" aria-pressed="false">Solo</button>
+  <div class="fw"><input class="f" type="range" max="127" aria-label="Volumen ${n}"><div class="m"><i></i></div></div>
+  <output></output><button class="mute ${m?'v':''}" aria-pressed="false">Mute</button>`;
+  const nm=$('.name',s);nm.value=names[i]??n;
+  nm.oninput=()=>{names[i]=nm.value;try{localStorage.setItem('n',JSON.stringify(names))}catch(e){}};
+  $('.f',s).oninput=e=>{val[layer][i]=+e.target.value;$('output',s).textContent=db(val[layer][i]);cc(m?L[layer][2]:ch,m?7:L[layer][1],e.target.value)};
+  $('.g',s).oninput=e=>cc(ch,8,e.target.value);
+  toggle($('.p48',s),v=>cc(ch,12,v));toggle($('.solo',s),v=>ble(0x01,i,v?1:0));toggle($('.mute',s),v=>ble(0x08,i,v?1:0));
+  $('.eq',s).onclick=()=>openEq(i);
+  $('#desk').append(s);return s;
+});
+let chr=null,queue=Promise.resolve();
+const say=t=>$('#log').textContent=t;
+const write=bytes=>queue=queue.then(()=>chr.writeValueWithResponse(new Uint8Array(bytes))).catch(e=>say('Error al enviar: '+e.message));
+function ble(type,...data){
+  if(!chr){say('Sin conexión: pulsa «Conectar Bluetooth».');return}
+  const p=[type,1,...data];p.push(p.reduce((a,b)=>a+b,0)&255);write(p);
+  say('Enviado a la mesa.');
+}
+async function connect(){
+  if(!navigator.bluetooth){say('Este navegador no tiene Web Bluetooth. Usa Chrome en Android.');return}
+  try{
+    const service='14839ad4-8d7e-415c-9a42-167340cf2339';
+    const dev=await navigator.bluetooth.requestDevice({filters:[{namePrefix:'FLOW'}],optionalServices:[service]});
+    say('Conectando…');
+    const server=await dev.gatt.connect();
+    const c=await (await server.getPrimaryService(service)).getCharacteristic('0034594a-a8e7-4b1a-a6b1-cd5243059a57');
+    const hex=h=>new Uint8Array(h.split(' ').map(x=>parseInt(x,16)));
+    await c.writeValueWithResponse(hex('39 01 FD 06 2B 06 39 F1 7F E7 B7 27 8B 8F 35 5A 49 5C 2A'));
+    await c.writeValueWithResponse(hex('37 01 38'));
+    chr=c;$('#bt').textContent='Conectado';
+    say('Conectado. Prueba Mute y Solo (el resto aún no envía nada).');
+    dev.addEventListener('gattserverdisconnected',()=>{chr=null;$('#bt').textContent='Conectar Bluetooth';say('Se ha perdido la conexión.')});
+  }catch(e){say('No se pudo conectar: '+e.message)}
+}
+function openEq(i){
+  const m=i==7,ch=m?L[layer][2]:i+1,d=$('#dlg');
+  const list=m?['62','125','250','500','1k','2k','4k','8k','16k'].map((f,k)=>[f+' Hz',11+k,64]).concat([['Limitador',8,127]])
+    :[['Graves',1,64],['Med. graves',2,64],['Med. agudos',3,64],['Agudos',4,64]].concat(i<6?[['Low cut',9,0],['Compresor',11,0]]:[]);
+  d.innerHTML=`<b>${strips[i].querySelector('.name').value.replace(/</g,'&lt;')}</b>`+list.map(([t,n,v])=>`<label>${t}<input type="range" max="127" data-n="${n}" value="${par[ch+'-'+n]??v}"></label>`).join('')+'<form method="dialog"><button>Cerrar</button></form>';
+  d.oninput=e=>{const n=e.target.dataset.n;par[ch+'-'+n]=e.target.value;cc(ch,n,e.target.value)};
+  d.showModal();
+}
+function show(k){
+  layer=k;
+  document.querySelectorAll('nav button:not(#bt)').forEach((b,j)=>b.setAttribute('aria-pressed',j==k));
+  strips.forEach((s,i)=>{$('.f',s).value=val[k][i];$('output',s).textContent=db(val[k][i])});
+  $('.eq',strips[7]).classList.toggle('v',k>2);
+}
+L.forEach((l,k)=>{const b=document.createElement('button');b.textContent=l[0];b.onclick=()=>show(k);$('#bt').before(b)});
+for(let p=1;p<16;p++)$('#snap').add(new Option('Snapshot '+p,p));
+$('#snap').onchange=e=>{if(e.target.value)log('canal 16, Program Change '+e.target.value)};
+show(0);
+$('#bt').onclick=connect;
+if(!matchMedia('(prefers-reduced-motion:reduce)').matches)setInterval(()=>strips.forEach((s,i)=>{
+  const off=$('.mute',s).getAttribute('aria-pressed')=='true';
+  $('.m i',s).style.height=off?'0':val[layer][i]/127*(60+Math.random()*35)+'%';
+}),180);
+</script>
+</body>
+</html>
